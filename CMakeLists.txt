@@ -159,9 +159,26 @@ find_package(yaml-cpp REQUIRED)
 include_directories(${PROJECT_SOURCE_DIR}/src)
 
 #Driver core#
-add_subdirectory(src/rs_driver)
-find_package(rs_driver REQUIRED)
-include_directories(${rs_driver_INCLUDE_DIRS})
+# rs_driver is header-only. Its own CMakeLists configure_file()s
+# rs_driverConfig*.cmake and version.hpp into its source tree, which fails
+# when the source is mounted read-only (the navstack container). Generate
+# version.hpp into the build tree instead and skip the sub-build.
+set(RS_DRIVER_ROOT ${PROJECT_SOURCE_DIR}/src/rs_driver)
+file(STRINGS ${RS_DRIVER_ROOT}/CMakeLists.txt _rs_driver_project
+     REGEX "^project\\(rs_driver VERSION")
+string(REGEX MATCH "([0-9]+)\\.([0-9]+)\\.([0-9]+)" _ "${_rs_driver_project}")
+set(PROJECT_VERSION_MAJOR ${CMAKE_MATCH_1})
+set(PROJECT_VERSION_MINOR ${CMAKE_MATCH_2})
+set(PROJECT_VERSION_PATCH ${CMAKE_MATCH_3})
+set(RS_DRIVER_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/rs_driver_gen)
+configure_file(${RS_DRIVER_ROOT}/src/rs_driver/macro/version.hpp.in
+               ${RS_DRIVER_GEN_DIR}/rs_driver/macro/version.hpp @ONLY)
+unset(PROJECT_VERSION_MAJOR)
+unset(PROJECT_VERSION_MINOR)
+unset(PROJECT_VERSION_PATCH)
+set(rs_driver_INCLUDE_DIRS ${RS_DRIVER_GEN_DIR} ${RS_DRIVER_ROOT}/src)
+set(rs_driver_LIBRARIES pthread pcap)
+include_directories(BEFORE ${rs_driver_INCLUDE_DIRS})
 
 #========================
 # Build Setup
